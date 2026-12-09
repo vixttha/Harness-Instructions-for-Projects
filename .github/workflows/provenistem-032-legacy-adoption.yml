@@ -1,0 +1,133 @@
+name: Published Provenistem .32 legacy conversion
+on:
+  push:
+    branches: [review/provenistem-032-legacy-adoption]
+    paths: ['.github/workflows/provenistem-032-legacy-adoption.yml']
+permissions:
+  contents: read
+jobs:
+  qualify:
+    if: github.repository == 'vixttha/Harness-Instructions-for-Projects'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 'ad522ac3e1ecbc7610e214b2beb19b85ef0a1ab3'
+          persist-credentials: false
+          path: host
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: vixttha/Provenistem
+          ref: '5e1a60b99dc64b8618dff1de3acb25a89490fc7d'
+          persist-credentials: false
+          path: previous
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - name: Verify official distribution
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 2 -o "$RUNNER_TEMP/full.zip" https://github.com/vixttha/Provenistem/releases/download/v0.0.2.32/provenistem-v0.0.2.32-full.zip
+          echo "41ecebb911c94e024a997eef5dc385641888781dab3704ee42f197fe79fcb3b8  $RUNNER_TEMP/full.zip" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/source"
+          python -m zipfile -e "$RUNNER_TEMP/full.zip" "$RUNNER_TEMP/source"
+      - name: Qualify bounded legacy conversion and preserve all old bytes
+        working-directory: host
+        env:
+          HOST_CONFIG: '{"n":"Harness-Instructions-for-Projects","b":"ad522ac3e1ecbc7610e214b2beb19b85ef0a1ab3","ref":"Provenistem","root":".","i":2,"f":0,"profile":"tools","old":"5e1a60b99dc64b8618dff1de3acb25a89490fc7d","custom":["README.md"],"reviewed":["tools/library.py"],"main":"efb454701589593b7f7b46d52adc9ce10136e04e"}'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -B - <<'PY'
+          import os,sys,json,pathlib,subprocess
+          c=json.loads(os.environ["HOST_CONFIG"])
+          repo=pathlib.Path.cwd()
+          root=repo/c["root"]
+          old=repo.parent/"previous"/"packages"/"provenistem"
+          src=pathlib.Path(os.environ["RUNNER_TEMP"])/"source"
+          pin="c1a5ce5626d35bac75690944dcd61399c28aa490747bf36bd52334f75d556c84"
+          sys.path.insert(0,str(src/"tools"))
+          import adopter,library
+          assert subprocess.check_output(["git","rev-parse","HEAD"]).decode().strip()==c["b"]
+          names=subprocess.check_output(["git","ls-files","-z"]).decode().rstrip("\0").split("\0")
+          assert all((repo/n).is_file() and not (repo/n).is_symlink() for n in names)
+          before={n:(repo/n).read_bytes() for n in names}
+          def rp(n): return (root/n).relative_to(repo).as_posix()
+          assert not (root/"DISTRIBUTION-MANIFEST.json").exists()
+          assert not (root/"legacy-provenistem-pre-032").exists()
+          paths={p.as_posix() for p in adopter.verified_candidates(src,c["profile"],pin)}
+          keep={"ideas/INDEX.md","features/INDEX.md"}
+          custom=set(c["custom"])
+          reviewed=set(c["reviewed"])
+          plan=adopter.verified_plan(src,root,c["profile"],pin)
+          assert not plan["writes"] and plan["status"]=="EXISTING_DESTINATION"
+          assert all(x["action"] in {"ADD","SAME","KEEP_HOST","REVIEW_LOCAL_DIFFERENCE"} for x in plan["entries"])
+          assert all((repo/n).read_bytes()==raw for n,raw in before.items())
+          archived={}
+          managed=set()
+          added=set()
+          def preserve(n):
+              a="legacy-provenistem-pre-032/"+n
+              assert not (root/a).exists()
+              (root/a).parent.mkdir(parents=True,exist_ok=True)
+              (root/a).write_bytes(before[rp(n)])
+              archived[rp(n)]=rp(a)
+          for n in sorted(paths-custom):
+              data=(src/n).read_bytes()
+              target=root/n
+              if rp(n) not in before:
+                  assert not target.exists()
+                  target.parent.mkdir(parents=True,exist_ok=True)
+                  target.write_bytes(data)
+                  added.add(rp(n))
+              elif n not in keep and before[rp(n)]!=data:
+                  assert "/schema/" not in n and "/records/" not in n,n
+                  assert ((old/n).is_file() and (old/n).read_bytes()==before[rp(n)]) or n in reviewed,("unreviewed legacy difference",n)
+                  preserve(n)
+                  target.write_bytes(data)
+                  managed.add(rp(n))
+          problems,ideas,features=library.validate(root)
+          assert not problems,problems
+          assert (len(ideas),len(features))==(c["i"],c["f"])
+          if library.run(root,"check")!=0:
+              for n in sorted(keep):
+                  if rp(n) in before: preserve(n)
+              assert library.run(root,"build")==0
+          assert library.run(root,"check")==0
+          for n,raw in before.items():
+              assert (repo/archived.get(n,n)).read_bytes()==raw,n
+          repeat=adopter.verified_plan(src,root,c["profile"],pin)
+          assert not repeat["writes"]
+          assert {x["path"] for x in repeat["entries"] if x["action"]=="REVIEW_LOCAL_DIFFERENCE"}=={n for n in custom if (root/n).read_bytes()!=(src/n).read_bytes()}
+          assert all(x["action"] in {"SAME","KEEP_HOST","REVIEW_LOCAL_DIFFERENCE"} for x in repeat["entries"])
+          assert all((root/n).read_bytes()==(src/n).read_bytes() for n in paths-custom-keep)
+          receipt={"source_commit":"9e0308b01b1276869eeb3021b748da3677ff4ce5","source_release":"https://github.com/vixttha/Provenistem/releases/tag/v0.0.2.32","manifest_sha256":pin,"profile":c["profile"],"predecessor":c["b"],"historical_comparison_source":c["old"],"library_root":c["root"],"permanent_ref":c["ref"],"main_baseline":c["main"],"records":{"ideas":c["i"],"features":c["f"]},"record_bytes_preserved":True,"custom_paths":sorted(custom),"reviewed_legacy_replacements":sorted(reviewed),"archived_originals":archived,"changed_upstream_paths":sorted(managed),"added_upstream_paths":sorted(added),"license_boundary":"Prior license/notice bytes preserved wherever replaced; .32 license only covers its authorized portable scope, not adopter records or independent host works."}
+          name=rp("PROVENISTEM-ADOPTION-032.json")
+          assert not (repo/name).exists()
+          (repo/name).write_text(json.dumps(receipt,sort_keys=True,indent=2)+"\n",encoding="utf-8")
+          note=rp("PROVENISTEM-START-HERE.md")
+          assert not (repo/note).exists()
+          (repo/note).write_text("# Provenistem — current installation\n\nOfficial v0.0.2.32: https://github.com/vixttha/Provenistem/releases/tag/v0.0.2.32\n\nThis is the existing permanent library root. Read LIBRARY-AGENT-GUIDE.md and the Ideas and Features indexes. Run python -B tools/library.py check from this root before work. Never run blank-starter tests against populated records. See PROVENISTEM-ADOPTION-032.json for exact source, original bytes archived and intentional custom paths. Historical files under legacy-provenistem-pre-032 are retained evidence, not current tools. Existing host works and prior rights remain unchanged.\n",encoding="utf-8")
+          subprocess.run(["git","add","-A"],check=True)
+          actual=set(subprocess.check_output(["git","diff","--cached","--name-only","-z"]).decode().rstrip("\0").split("\0"))
+          expected=managed|added|set(archived.values())|{n for n in archived if (repo/n).read_bytes()!=before[n]}|{name,note}
+          assert actual==expected,(actual,expected)
+          print("LEGACY_032_ADOPTION_PASS",json.dumps(receipt,sort_keys=True))
+          PY
+      - name: Commit qualified descendant without changing permanent branch
+        working-directory: host
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'adopt: qualify official .32 legacy catalog conversion'
+          test "$(git rev-parse HEAD^)" = 'ad522ac3e1ecbc7610e214b2beb19b85ef0a1ab3'
+          gh auth setup-git
+          git push origin HEAD:refs/heads/review/provenistem-032-legacy-qualified
+          printf 'QUALIFIED_ADOPTER_COMMIT %s\n' "$(git rev-parse HEAD)"
