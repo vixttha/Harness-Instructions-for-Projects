@@ -1,0 +1,48 @@
+{
+  "added_upstream_paths": [
+    "DISTRIBUTION-MANIFEST.json",
+    "LIBRARY-AGENT-GUIDE.md",
+    "MIT-LICENSE.md",
+    "PROVENISTEM-LICENSE.md",
+    "PROVENISTEM-NOTICE.md",
+    "docs/ADOPTION.md",
+    "docs/ISOLATION.md",
+    "docs/ONE-WAY-BOUNDARY.md",
+    "docs/PORTABILITY-AND-MODULE-CONTRACT.json",
+    "docs/PORTABILITY-AND-MODULE-CONTRACT.md",
+    "docs/PRODUCT-SCOPE-LOCK.md",
+    "docs/PROVENANCE.md",
+    "ideas/records/.gitkeep",
+    "tools/adopter.py",
+    "tools/license_guard.py"
+  ],
+  "archived_originals": {
+    "LICENSE": "legacy-provenistem-pre-032/LICENSE",
+    "tools/library.py": "legacy-provenistem-pre-032/tools/library.py"
+  },
+  "changed_upstream_paths": [
+    "LICENSE",
+    "tools/library.py"
+  ],
+  "custom_paths": [
+    "README.md"
+  ],
+  "historical_comparison_source": "5e1a60b99dc64b8618dff1de3acb25a89490fc7d",
+  "library_root": ".",
+  "license_boundary": "Prior license/notice bytes preserved wherever replaced; .32 license only covers its authorized portable scope, not adopter records or independent host works.",
+  "main_baseline": "efb454701589593b7f7b46d52adc9ce10136e04e",
+  "manifest_sha256": "c1a5ce5626d35bac75690944dcd61399c28aa490747bf36bd52334f75d556c84",
+  "permanent_ref": "Provenistem",
+  "predecessor": "ad522ac3e1ecbc7610e214b2beb19b85ef0a1ab3",
+  "profile": "tools",
+  "record_bytes_preserved": true,
+  "records": {
+    "features": 0,
+    "ideas": 2
+  },
+  "reviewed_legacy_replacements": [
+    "tools/library.py"
+  ],
+  "source_commit": "9e0308b01b1276869eeb3021b748da3677ff4ce5",
+  "source_release": "https://github.com/vixttha/Provenistem/releases/tag/v0.0.2.32"
+}
